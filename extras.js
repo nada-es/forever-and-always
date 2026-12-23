@@ -6,7 +6,7 @@
   const USER_KEY = "ours-user";
   const savedUser = (localStorage.getItem(USER_KEY) || "").toLowerCase();
   let currentUser = savedUser === "nada" || savedUser === "max" ? savedUser : "";
-  let items = [], tab = "calendar", editing = null, month = new Date(), day = iso(new Date()), pick = "", msg = "";
+  let items = [], letters = [], tab = "calendar", editing = null, month = new Date(), day = iso(new Date()), pick = "", msg = "";
 
   function iso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
   function displayName(name) { return name === "nada" ? "Nada" : "Max"; }
@@ -23,7 +23,44 @@
     try {
       items = shared ? await (await api("/rest/v1/items?select=*&order=created_at")).json()
         : JSON.parse(localStorage.getItem(KEY) || "[]");
+      await loadLetters();
     } catch { msg = "Couldn’t load the lists. Check your connection and reopen."; }
+  }
+  async function loadLetters() {
+    if (!shared) {
+      letters = JSON.parse(localStorage.getItem("ours-letters") || "[]");
+    } else {
+      letters = await (await api("/rest/v1/letters?select=*&order=created_at")).json();
+    }
+    window.dispatchEvent(new CustomEvent("ours:letters-changed", {
+      detail: { letters: letters.map((row) => ({ ...row.data, id: row.id })) },
+    }));
+  }
+  async function saveLetter(letter, remove = false) {
+    try {
+      if (shared) {
+        if (remove) {
+          await api(`/rest/v1/letters?id=eq.${letter.id}`, { method: "DELETE" });
+        } else {
+          await api("/rest/v1/letters", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify({ id: letter.id, data: letter.data }),
+          });
+        }
+      } else {
+        const i = letters.findIndex((row) => row.id === letter.id);
+        if (remove) letters.splice(i, 1);
+        else if (i < 0) letters.push(letter);
+        else letters[i] = letter;
+        localStorage.setItem("ours-letters", JSON.stringify(letters));
+      }
+      await loadLetters();
+      editing = null;
+      msg = "";
+    } catch {
+      msg = "That letter didn’t save. Please try again.";
+    }
   }
   async function change(item, remove) {
     try {
@@ -67,6 +104,7 @@
     date: ["Date ideas", "A date idea"],
     wish: ["Wishlist", "Something you wish for"],
     bucket: ["Bucket list", "Something to do together"],
+    letters: ["Letters", "Open when…"],
   };
 
   const box = el("div"), page = el("section", { className: "ours", hidden: true }, box);
@@ -78,6 +116,7 @@
   }, { className: "ours-btn" });
   document.body.append(opener, page);
   page.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") page.hidden = true; });
+  if (shared) loadLetters().catch(() => {});
 
   function form(kind) {
     const playlist = kind === "playlist", existingPlaylist = playlist ? savedPlaylist() : null;
@@ -168,6 +207,97 @@
     return date === event.date;
   }
 
+  function lettersView() {
+    const old = editing?.kind === "letter" ? editing : null;
+    const d = old?.data || {};
+    const when = el("input", { placeholder: "Open when…", value: d.when || "", required: true, maxLength: 80 });
+    const message = el("textarea", { placeholder: "Write the letter…", value: d.message || "", required: true });
+    const sign = el("input", { placeholder: "Signature (optional)", value: d.sign || "", maxLength: 100 });
+    const color = el("select");
+    ["burgundy","navy","wine","plum","sapphire","emerald","rose","mauve","champagne","ivory","blush","sage","lavender","butter","sky","peach"]
+      .forEach((value) => color.append(el("option", { value, textContent: value })));
+    color.value = d.color || "burgundy";
+    const photo = el("input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
+    const preview = el("img", { className: "letter-preview", alt: "Letter photo preview", hidden: !d.photo });
+    if (d.photo) preview.src = d.photo;
+    photo.onchange = () => {
+      const file = photo.files?.[0];
+      if (!file) return;
+      preview.hidden = false;
+      preview.src = URL.createObjectURL(file);
+    };
+    const f = el("form", {},
+      el("label", {}, "Envelope label", when),
+      el("label", {}, "Letter", message),
+      el("label", {}, "Signature", sign),
+      el("label", {}, "Envelope color", color),
+      el("label", {}, "Picture (optional)", photo),
+      preview
+    );
+    const save = el("button", { className: "main", textContent: old ? "Save letter" : "Add letter" });
+    f.append(save);
+    if (old) f.append(btn("Cancel", () => { editing = null; render(); }));
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const file = photo.files?.[0];
+      if (file && (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024)) {
+        msg = "Choose an image smaller than 5 MB.";
+        return render();
+      }
+      save.disabled = true;
+      let photoUrl = d.photo || "";
+      try {
+        if (file) {
+          if (!shared) throw new Error("Shared sync is required for letter photos.");
+          const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+          const name = `${crypto.randomUUID()}.${ext}`;
+          const r = await fetch(`${S.url.replace(/\/$/, "")}/storage/v1/object/letters/${name}`, {
+            method: "POST",
+            headers: { ...head, "Content-Type": file.type, "x-upsert": "true" },
+            body: file,
+          });
+          if (!r.ok) throw new Error(`Photo upload failed (${r.status})`);
+          photoUrl = `${S.url.replace(/\/$/, "")}/storage/v1/object/public/letters/${name}`;
+        }
+        await saveLetter({
+          id: old?.id || crypto.randomUUID(),
+          kind: "letter",
+          data: {
+            when: when.value.trim(),
+            message: message.value.trim(),
+            sign: sign.value.trim(),
+            color: color.value,
+            photo: photoUrl,
+          },
+        });
+      } catch (err) {
+        msg = err.message === "Shared sync is required for letter photos."
+          ? err.message
+          : "That letter didn’t save. Please try again.";
+      }
+      save.disabled = false;
+      render();
+    };
+
+    const list = el("ul");
+    for (const row of letters) {
+      const li = el("li");
+      li.append(el("span", { textContent: `Open when ${row.data?.when || "something"}` }));
+      li.append(btn("Edit", () => { editing = row; editing.kind = "letter"; render(); }));
+      const del = btn("Delete", () => {
+        if (!del.dataset.sure) {
+          del.dataset.sure = "1";
+          del.textContent = "Tap again to delete";
+          return;
+        }
+        saveLetter(row, true).then(render);
+      });
+      li.append(del);
+      list.append(li);
+    }
+    return [f, list];
+  }
+
   function render() {
     const nav = el("nav", {}, btn("Close", () => { page.hidden = true; opener.focus(); }));
     if (currentUser) {
@@ -176,6 +306,7 @@
         currentUser = "";
         localStorage.removeItem(USER_KEY);
         items = [];
+        tab = "calendar";
         msg = "";
         render();
       }));
@@ -192,6 +323,7 @@
         }
         currentUser = entered;
         localStorage.setItem(USER_KEY, currentUser);
+        if (entered === "max") tab = "calendar";
         msg = "";
         render();
         await load();
@@ -202,13 +334,23 @@
       box.append(el("p", { textContent: "Enter Nada or Max to open the shared lists." }), signIn);
       return;
     }
-    for (const k in TABS) { const b = btn(TABS[k][0], () => { tab = k; editing = null; msg = ""; render(); }); b.setAttribute("aria-pressed", k === tab); nav.append(b); }
+    for (const k in TABS) {
+      if (k === "letters" && currentUser !== "nada") continue;
+      const b = btn(TABS[k][0], () => { tab = k; editing = null; msg = ""; render(); });
+      b.setAttribute("aria-pressed", k === tab);
+      nav.append(b);
+    }
+    if (tab === "letters" && currentUser !== "nada") tab = "calendar";
     const list = tab === "playlist"
       ? items.filter(isPlaylistItem).slice(0, 1)
       : items.filter((x) => x.kind === tab && (tab !== "calendar" || occursOn(x.data, day)));
     box.replaceChildren(nav, el("h2", { textContent: TABS[tab][0] }));
     if (!shared) box.append(el("p", { textContent: "Shared sync isn’t configured; changes are saved on this device only." }));
     if (msg) box.append(el("p", { role: "alert", textContent: msg }));
+    if (tab === "letters" && currentUser === "nada") {
+      box.append(...lettersView());
+      return;
+    }
     if (tab === "calendar") box.append(...calendar());
     if (tab === "date") box.append(el("p", { className: "pick", textContent: pick }), btn("Pick a date for us", () => {
       const pool = list.map((x) => x.data.title).filter((t) => list.length < 2 || t !== pick);

@@ -2,8 +2,8 @@
   "use strict";
 
   const LOVE = window.LOVE || { letters: [] };
-  const letters = LOVE.letters || [];
-  const n = letters.length;
+  let letters = LOVE.letters || [];
+  let n = letters.length;
   const $ = (id) => document.getElementById(id);
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ms = (t) => (reduceMotion ? Math.min(t, 200) : t);
@@ -68,6 +68,18 @@
 
   envs = letters.map(buildEnvelope);
   envs.forEach((el) => stack.appendChild(el));
+
+  window.addEventListener("ours:letters-changed", (event) => {
+    const dynamic = Array.isArray(event.detail?.letters) ? event.detail.letters : [];
+    letters = [...(LOVE.letters || []), ...dynamic];
+    n = letters.length;
+    current = 0;
+    stack.replaceChildren();
+    envs = letters.map(buildEnvelope);
+    envs.forEach((el) => stack.appendChild(el));
+    if (reader.hidden) busy = false;
+    layout();
+  });
 
   /* ---------- shuffle ---------- */
   const width = () => stack.getBoundingClientRect().width;
@@ -290,13 +302,19 @@
 
     const photo = $("readerPhoto");
     const request = ++photoRequest;
+    const img = photo.querySelector("img");
+    img.removeAttribute("src");
+    img.alt = "";
     photo.hidden = !letter.photo;
     if (letter.photo) {
-      const img = photo.querySelector("img");
       img.alt = `Photo for “${letter.when}”`;
       img.onerror = () => { if (request === photoRequest) photo.hidden = true; };
       img.onload = () => { if (request === photoRequest) photo.hidden = false; };
-      img.src = letter.photo;
+      try {
+        img.src = new URL(letter.photo, document.baseURI).href;
+      } catch {
+        img.src = letter.photo;
+      }
     }
 
     // stagger order for the reveal
