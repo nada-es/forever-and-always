@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>open when…</title>
+  <meta name="theme-color" content="#160b33" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💌</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Fraunces:ital,opsz,wght@0,9..144,400;1,9..144,400;1,9..144,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="extras.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="petals" aria-hidden="true"></div>
+
+  <!-- Intro -->
+  <section class="intro" id="intro">
+    <p class="intro-kicker">for</p>
+    <h1 class="intro-name" id="introName">you</h1>
+    <p class="intro-text" id="introText"></p>
+    <button class="intro-btn" id="introBtn" type="button">
+      <span class="intro-heart" aria-hidden="true">♥</span>
+      <span>open your letters</span>
+    </button>
+  </section>
+
+  <!-- Stack -->
+  <main class="desk" id="desk" aria-hidden="true">
+    <header class="desk-head">
+      <p class="desk-kicker">open when…</p>
+    </header>
+
+    <div class="stack-wrap">
+      <div class="stack" id="stack" role="list" aria-label="Letters"></div>
+    </div>
+
+    <nav class="controls" aria-label="Browse letters">
+      <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous letter">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="counter" id="listBtn" type="button" aria-label="See all letters" aria-haspopup="dialog">
+        <span id="counter" aria-live="polite">1 of 8</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="nav-btn" id="nextBtn" type="button" aria-label="Next letter">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </nav>
+    <p class="hint">swipe to shuffle · tap to open · tap the number to see them all</p>
+  </main>
+
+  <!-- All letters list -->
+  <div class="list" id="list" hidden>
+    <div class="list-scrim" id="listScrim"></div>
+    <div class="list-sheet" role="dialog" aria-modal="true" aria-labelledby="listHead">
+      <p class="list-head" id="listHead">all your letters</p>
+      <ol class="list-items" id="listItems"></ol>
+    </div>
+  </div>
+
+  <!-- Reader -->
+  <div class="reader" id="reader" role="dialog" aria-modal="true" aria-labelledby="readerTitle" hidden>
+    <div class="reader-scrim" id="readerScrim"></div>
+    <article class="paper" id="paper">
+      <div class="paper-inner">
+        <p class="paper-kicker">open when</p>
+        <h2 class="paper-title" id="readerTitle"></h2>
+
+        <figure class="polaroid" id="readerPhoto" hidden><img alt="" /></figure>
+        <div class="paper-body" id="readerBody"></div>
+        <p class="paper-sign" id="readerSign"></p>
+      </div>
+      <button class="paper-close" id="readerClose" type="button">fold it back up</button>
+    </article>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="sync.js"></script>
+  <script src="extras.js"></script>
+</body>
+</html>

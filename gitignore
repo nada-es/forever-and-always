@@ -1,0 +1,8 @@
+# only for me, he shouldn't find this
+record.html
+
+# local tooling / system junk
+.claude/
+Thumbs.db
+desktop.ini
+.DS_Store
